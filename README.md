@@ -1,7 +1,5 @@
 # Freecam
 
-<img src="icon.png" width="128" alt="Freecam icon">
-
 A super-lightweight client-side **Freecam** native mod for [Horizon](https://github.com/horizon-rust/horizon). Detach your camera and fly through blocks like spectator mode while your body stays exactly where you triggered it.
 
 | | |

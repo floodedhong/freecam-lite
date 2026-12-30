@@ -10,7 +10,7 @@ Freecam (`freecam_lite`) is a lightweight, mixin-free client-side rewrite that u
 - **Listing:** <https://playhorizon.dev/mods/freecam_plus>
 - **License:** MIT, Copyright (c) 2026 umbx-dot
 - **How it was used:**
-  - Project layout and UI conventions, including the default toggle key **U**, the icon (`icon.png`), and the MIT license notice, which is retained in [LICENSE](LICENSE).
+  - Project layout and UI conventions, including the default toggle key **U**, and the MIT license notice, which is retained in [LICENSE](LICENSE) for the adapted code.
   - Established freecam logic adapted for this rewrite: yaw-projected horizontal WASD math with normalized diagonals, independent vertical input, mouse-turn scaling (`0.15` degrees per mouse unit, pitch clamped to ±90°), camera pose interpolation (`previous` → current at partial tick), mouse-wheel scaling by `1.2`, and speed clamping/range conventions.
   - The `Sprint` double-tap-forward state machine and `movement_input` handling that preserves vanilla sprint while Freecam is inactive.
   - Cancelling the mouse-wheel event while Freecam is active so scrolling changes speed without switching the hotbar slot.
@@ -40,6 +40,6 @@ Some other Minecraft mods and Roblox tools are also named "Freecam+". This proje
 
 ## License and attribution
 
-- `icon.png` is copied from Freecam+ for Horizon (MIT, Copyright (c) 2026 umbx-dot).
+- No third-party art assets or icons are included in this repository.
 - `LICENSE` retains the original MIT copyright notice from Freecam+ and adds the copyright notice for this rewrite (Copyright (c) 2026 FloodedHong).
 - All other source code and documentation in this repository were written for this project, with the adaptations described above.
