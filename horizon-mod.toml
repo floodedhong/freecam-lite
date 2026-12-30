@@ -1,7 +1,7 @@
 id = "freecam_lite"
 name = "Freecam"
-version = "0.1.0"
-description = "A tiny client-side freecam: the camera flies through blocks while your body stays exactly where you left it. Smooth glide, horizontal WASD, Space/Shift for height, wheel for speed."
+version = "0.2.0"
+description = "A tiny client-side freecam with a Gamma boost: the camera flies through blocks while your body stays exactly where you left it. Smooth glide, horizontal WASD, Space/Shift for height, wheel for speed, and G to toggle boosted gamma."
 authors = ["FloodedHong"]
 license = "MIT"
 api = "0.2"
@@ -12,3 +12,12 @@ capabilities = ["registries"]
 game = "26.4.1"
 horizon = "fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
+
+[[native.mixin]]
+id = "gamma_level"
+target = "horizon_client::game::options::Game<'_>::hold_fullbright"
+kind = "HEAD"
+helper = "src/mixins/gamma.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]

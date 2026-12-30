@@ -1,9 +1,13 @@
-//! Freecam: one small client mod, no mixins.
+//! Freecam: one small client mod with a Gamma boost.
 //!
 //! The camera flies freely through blocks, WASD moves only on the horizontal
 //! plane, Space/Left Shift change height, the mouse wheel scales speed, and
 //! releasing the movement keys glides to a stop. The player's body stays at
 //! the exact spot where freecam was switched on.
+//!
+//! Pressing G toggles a Gamma boost (default 1500%, 1.0 = vanilla's 100% max)
+//! without changing the vanilla Brightness setting. A small native mixin feeds
+//! the boosted value to the renderer's lightmap gamma.
 //!
 //! The freecam movement, sprint-compatibility, and camera-turn logic follows
 //! the popular Freecam lineage, adapted in part from the MIT-licensed
@@ -19,13 +23,21 @@ use mod_api::{
 
 const ID: &str = "freecam_lite";
 const TOGGLE: &str = "toggle";
+const GAMMA_TOGGLE: &str = "gamma_toggle";
 const SETTING_SPEED: &str = "speed";
+const SETTING_GAMMA: &str = "gamma";
 
 /// Blocks per tick (20 ticks = 1 second).
 const DEFAULT_SPEED: f64 = 0.5;
 const MIN_SPEED: f64 = 0.1;
 const MAX_SPEED: f64 = 8.0;
 const SPEED_STEP: f64 = 0.01;
+
+/// Gamma boost level; 1.0 is vanilla's 100% brightness cap, 15.0 is 1500%.
+const DEFAULT_GAMMA: f64 = 15.0;
+const MIN_GAMMA: f64 = 1.0;
+const MAX_GAMMA: f64 = 15.0;
+const GAMMA_STEP: f64 = 0.1;
 /// One mouse-wheel notch multiplies the speed by this factor.
 const WHEEL_STEP: f64 = 1.2;
 /// Fraction of the remaining velocity error removed per tick. 0.38 gives a
@@ -99,12 +111,26 @@ impl Sprint {
     }
 }
 
-#[derive(Default)]
 struct State {
     camera: Option<CameraState>,
     anchor: Option<[f64; 3]>,
     anchor_on_ground: bool,
     sprint: Sprint,
+    gamma_active: bool,
+    gamma_level: f64,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            camera: None,
+            anchor: None,
+            anchor_on_ground: false,
+            sprint: Sprint::default(),
+            gamma_active: false,
+            gamma_level: DEFAULT_GAMMA,
+        }
+    }
 }
 
 thread_local! {
@@ -203,8 +229,41 @@ fn sanitize_speed(speed: f64) -> f64 {
     }
 }
 
+fn sanitize_gamma(level: f64) -> f64 {
+    if level.is_finite() {
+        level.clamp(MIN_GAMMA, MAX_GAMMA)
+    } else {
+        DEFAULT_GAMMA
+    }
+}
+
 fn read_speed(host: &dyn ClientHost) -> f64 {
     sanitize_speed(host.setting_f64(SETTING_SPEED).unwrap_or(DEFAULT_SPEED))
+}
+
+fn read_gamma(host: &dyn ClientHost) -> f64 {
+    sanitize_gamma(host.setting_f64(SETTING_GAMMA).unwrap_or(DEFAULT_GAMMA))
+}
+
+fn update_gamma_level(level: f64) {
+    STATE.with_borrow_mut(|s| s.gamma_level = sanitize_gamma(level));
+}
+
+fn toggle_gamma() -> bool {
+    STATE.with_borrow_mut(|s| {
+        s.gamma_active = !s.gamma_active;
+        s.gamma_active
+    })
+}
+
+/// Read by the native lightmap mixin in `src/mixins/gamma.rs`.
+pub fn gamma_active() -> bool {
+    STATE.with_borrow(|s| s.gamma_active)
+}
+
+/// Read by the native lightmap mixin in `src/mixins/gamma.rs`.
+pub fn gamma_level() -> f64 {
+    STATE.with_borrow(|s| s.gamma_level)
 }
 
 fn scrolled_speed(current: f64, steps: i32) -> f64 {
@@ -342,11 +401,31 @@ impl Hooks for Mod {
             SPEED_STEP,
             DEFAULT_SPEED,
         )) {
-            eprintln!("[{ID}] setting refused: {error:?}");
+            eprintln!("[{ID}] speed setting refused: {error:?}");
+        }
+        r.register_key_mapping(
+            KeyRegistration::new(GAMMA_TOGGLE, "key.keyboard.g")
+                .label("key.freecam_lite.gamma")
+                .category("key.categories.freecam_lite")
+                .context(KeyConflictContext::InGame),
+        );
+        if let Err(error) = r.register_setting(SettingSpec::range(
+            SETTING_GAMMA,
+            "freecam_lite.setting.gamma",
+            MIN_GAMMA,
+            MAX_GAMMA,
+            GAMMA_STEP,
+            DEFAULT_GAMMA,
+        )) {
+            eprintln!("[{ID}] gamma setting refused: {error:?}");
         }
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
+        update_gamma_level(read_gamma(host));
+        while host.consume_click(ID, GAMMA_TOGGLE) {
+            toggle_gamma();
+        }
         while host.consume_click(ID, TOGGLE) {
             if active() {
                 leave(host);
@@ -562,5 +641,16 @@ mod tests {
         assert_eq!(scrolled_speed(0.1, -5), MIN_SPEED);
         assert_eq!(scrolled_speed(8.0, 5), MAX_SPEED);
         assert_eq!(sanitize_speed(f64::NAN), DEFAULT_SPEED);
+    }
+
+    #[test]
+    fn gamma_level_clamps_to_vanilla_to_max() {
+        assert_eq!(sanitize_gamma(0.0), MIN_GAMMA);
+        assert_eq!(sanitize_gamma(-2.0), MIN_GAMMA);
+        assert_eq!(sanitize_gamma(1.0), 1.0);
+        assert_eq!(sanitize_gamma(15.0), MAX_GAMMA);
+        assert_eq!(sanitize_gamma(999.0), MAX_GAMMA);
+        assert_eq!(sanitize_gamma(f64::NAN), DEFAULT_GAMMA);
+        assert_eq!(sanitize_gamma(f64::INFINITY), DEFAULT_GAMMA);
     }
 }
