@@ -14,7 +14,7 @@ Freecam (`freecam_lite`) is a lightweight client-side mod that combines popular 
   - Established freecam logic adapted for this rewrite: yaw-projected horizontal WASD math with normalized diagonals, independent vertical input, mouse-turn scaling (`0.15` degrees per mouse unit, pitch clamped to ±90°), camera pose interpolation (`previous` → current at partial tick), mouse-wheel scaling by `1.2`, and speed clamping/range conventions.
   - The `Sprint` double-tap-forward state machine and `movement_input` handling that preserves vanilla sprint while Freecam is inactive.
   - Cancelling the mouse-wheel event while Freecam is active so scrolling changes speed without switching the hotbar slot.
-- **What changed in this project:** all Freecam gameplay code is consolidated in `src/lib.rs`; the Freecam+ mixin was not carried over in favor of Horizon's `player_turn`, `camera_type_cycle`, and other public client hooks; body anchoring with on-ground preservation was added; vertical motion was separated from WASD; exponential velocity smoothing/glide was added; F5 cycling is blocked while active; and the previous camera type is restored on exit.
+- **What changed in this project:** all Freecam gameplay code is consolidated in `src/lib.rs`; the Freecam+ mixin was not carried over in favor of Horizon's `player_turn`, `camera_type_cycle`, and other public client hooks; body simulation and velocity are left untouched while only body movement input is suppressed, so elytra gliding and server teleports keep working; vertical motion was separated from WASD; exponential velocity smoothing/glide was added; F5 cycling is blocked while active; and the previous camera type is restored on exit.
 
 ### Freecam for Horizon v0.4.0 — behavioral reference
 
@@ -53,7 +53,7 @@ Some other Minecraft mods and Roblox tools are also named "Freecam+". This proje
 
 ### Horizon renderer and Gamma implementation
 
-- **Horizon:** <https://github.com/horizon-rust/horizon>, commit `fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6`, license LGPL-3.0.
+- **Horizon:** <https://github.com/horizon-rust/horizon>, commit `0632bb989214233e82dcd837950a521c15d97d02` (Nightly 2027-01-01, `0632bb9`), license LGPL-3.0.
 - **How it was used:** read the pinned engine's source to confirm how the existing brightness option is stored and applied. In particular:
   - `crates/horizon-client-render/src/gfx.rs` (`vanilla_lightmap_pixels` / `lightmap_table`) confirmed that the renderer's `gamma` value is used directly in the lightmap curve and can take values above `1.0` without modifying `options.txt`.
   - `crates/horizon-client/src/game/interface/options.rs` (`Game::hold_fullbright`) confirmed that the function runs every tick and only touches `renderer.fullbright`, making it a stable, once-per-tick place to write `renderer.gamma` from the mod's Gamma state.
@@ -61,8 +61,8 @@ Some other Minecraft mods and Roblox tools are also named "Freecam+". This proje
 
 ## Platform and documentation references
 
-- **Horizon** — <https://github.com/horizon-rust/horizon>, commit `fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6` (pinned in `horizon-mod.toml`): mod API source and signature reference, modding documentation under `docs/modding/` (including `src/concepts/native-route.md` and `src/concepts/native-route/2-mixins.md`), and `docs/launcher-commands.md` for `native-build` and GitHub install behavior.
-- **Horizon native-mod template / SDK** — generated with `cargo horizon-mod new <dir> --template native` for the `nightly-2026-12-29` build (`api = "0.2"`), providing the `horizon-mod-api` crate and build metadata used by `Cargo.toml`.
+- **Horizon** — <https://github.com/horizon-rust/horizon>, commit `0632bb989214233e82dcd837950a521c15d97d02` (Nightly 2027-01-01, `0632bb9`, pinned in `horizon-mod.toml`): mod API source and signature reference, modding documentation under `docs/modding/` (including `src/concepts/native-route.md` and `src/concepts/native-route/2-mixins.md`), and `docs/launcher-commands.md` for `native-build` and GitHub install behavior. The `local_player_moved`, `player_turn`, and remote-tick sources were also reviewed to confirm how local body physics, gliding, and server teleports interact with detached cameras.
+- **Horizon native-mod template / SDK** — generated with `cargo horizon-mod new <dir> --template native` for the `nightly-2027-01-01-0632bb9` build (`api = "0.2"`), providing the `horizon-mod-api` crate and build metadata used by `Cargo.toml`.
 - **Horizon mixin documentation** — `horizon-mixins` revision `4b21053b491513f3991272cca1898e39889de06c` (the revision pinned by the SDK's `[native] mixins` field), used to confirm `HEAD` injection, helper signatures, and `&mut *self` bindings.
 
 ## License and attribution

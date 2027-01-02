@@ -2,8 +2,9 @@
 //!
 //! The camera flies freely through blocks, WASD moves only on the horizontal
 //! plane, Space/Left Shift change height, the mouse wheel scales speed, and
-//! releasing the movement keys glides to a stop. The player's body stays at
-//! the exact spot where freecam was switched on.
+//! releasing the movement keys glides to a stop. Only the camera moves:
+//! your body keeps its normal movement state, so elytra gliding, falling,
+//! vehicles, and server teleports such as ender pearls keep working.
 //!
 //! Pressing G toggles a Gamma boost (default 1500%, 1.0 = vanilla's 100% max)
 //! without changing the vanilla Brightness setting. A small native mixin feeds
@@ -17,8 +18,8 @@ use std::cell::RefCell;
 
 use mod_api::{
     self, CameraPoseEvent, CameraType, CameraTypeCycleEvent, ClientHost, ClientTickPostEvent, Flow,
-    Hooks, KeyConflictContext, KeyRegistration, LocalPlayerMovedEvent, MouseScrollingEvent,
-    MovementInputEvent, PlayerRef, PlayerTurnEvent, Registrar, RegistrationContext, SettingSpec,
+    Hooks, KeyConflictContext, KeyRegistration, MouseScrollingEvent, MovementInputEvent,
+    PlayerTurnEvent, Registrar, RegistrationContext, SettingSpec,
 };
 
 const ID: &str = "freecam_lite";
@@ -113,8 +114,6 @@ impl Sprint {
 
 struct State {
     camera: Option<CameraState>,
-    anchor: Option<[f64; 3]>,
-    anchor_on_ground: bool,
     sprint: Sprint,
     gamma_active: bool,
     gamma_level: f64,
@@ -124,8 +123,6 @@ impl Default for State {
     fn default() -> Self {
         Self {
             camera: None,
-            anchor: None,
-            anchor_on_ground: false,
             sprint: Sprint::default(),
             gamma_active: false,
             gamma_level: DEFAULT_GAMMA,
@@ -141,18 +138,7 @@ fn active() -> bool {
     STATE.with_borrow(|s| s.camera.is_some())
 }
 
-fn body_anchor() -> Option<([f64; 3], bool)> {
-    STATE.with_borrow(|s| s.anchor.map(|anchor| (anchor, s.anchor_on_ground)))
-}
-
-fn start(
-    at: [f64; 3],
-    yaw: f32,
-    pitch: f32,
-    anchor: [f64; 3],
-    on_ground: bool,
-    previous_view: CameraType,
-) {
+fn start(at: [f64; 3], yaw: f32, pitch: f32, previous_view: CameraType) {
     STATE.with_borrow_mut(|s| {
         s.camera = Some(CameraState {
             at,
@@ -162,18 +148,12 @@ fn start(
             pitch,
             previous_view,
         });
-        s.anchor = Some(anchor);
-        s.anchor_on_ground = on_ground;
         s.sprint = Sprint::default();
     });
 }
 
 fn stop() -> Option<CameraType> {
-    STATE.with_borrow_mut(|s| {
-        s.anchor = None;
-        s.anchor_on_ground = false;
-        s.camera.take().map(|c| c.previous_view)
-    })
+    STATE.with_borrow_mut(|s| s.camera.take().map(|c| c.previous_view))
 }
 
 fn turn(xo: f64, yo: f64) -> bool {
@@ -321,23 +301,11 @@ fn enter(host: &mut dyn ClientHost) {
     if player.entity().is_alive(host) == Some(false) {
         return;
     }
-    let Some(anchor) = player.entity().position(host) else {
-        return;
-    };
     let Some(camera) = host.camera() else {
         return;
     };
     let previous_view = host.camera_type();
-    let on_ground = host.local_is_on_ground();
-    start(
-        camera.position,
-        camera.yaw,
-        camera.pitch,
-        anchor,
-        on_ground,
-        previous_view,
-    );
-    host.set_local_player_velocity([0.0; 3]);
+    start(camera.position, camera.yaw, camera.pitch, previous_view);
     host.set_camera_type(CameraType::ThirdPersonBack);
 }
 
@@ -347,38 +315,6 @@ fn leave(host: &mut dyn ClientHost) {
     {
         host.set_camera_type(view);
     }
-}
-
-/// Undo the local player's own movement for this tick and keep velocity at
-/// zero, so the client keeps reporting the trigger position to the server.
-fn freeze_body(host: &mut dyn ClientHost, player: PlayerRef) {
-    let Some((anchor, on_ground)) = body_anchor() else {
-        return;
-    };
-    if let Some(current) = player.entity().position(host) {
-        let delta = [
-            anchor[0] - current[0],
-            anchor[1] - current[1],
-            anchor[2] - current[2],
-        ];
-        if delta.iter().any(|v| v.abs() > 1.0e-6) {
-            let moved = host.move_local_player_by(delta).ok().flatten();
-            let complete = moved.is_some_and(|m| {
-                (m[0] - delta[0]).abs() <= 1.0e-3
-                    && (m[1] - delta[1]).abs() <= 1.0e-3
-                    && (m[2] - delta[2]).abs() <= 1.0e-3
-            });
-            // If a newly placed block or fast motion blocked the collision
-            // move, put the body back exactly without interpolation.
-            if !complete {
-                host.set_local_player_position(anchor);
-            }
-        }
-    }
-    host.set_local_player_velocity([0.0; 3]);
-    // Zero velocity skips the move that would normally refresh the ground
-    // flag, so put back the flag the body had when freecam was switched on.
-    host.set_local_player_on_ground(on_ground);
 }
 
 #[derive(Default)]
@@ -464,14 +400,12 @@ impl Hooks for Mod {
         tick(speed, keys);
     }
 
-    fn local_player_moved(&self, host: &mut dyn ClientHost, event: &mut LocalPlayerMovedEvent) {
-        if active() {
-            freeze_body(host, event.player);
-        }
-    }
-
     fn movement_input(&self, host: &dyn ClientHost, event: &mut MovementInputEvent) {
         if active() {
+            // Freecam owns WASD, Space, and Shift while active, so the body
+            // receives no walking/jumping input. Its physics, velocity,
+            // elytra gliding, vehicle motion, and server teleports are left
+            // untouched.
             event.forward = 0.0;
             event.strafe = 0.0;
             event.jump = false;
